@@ -4,7 +4,7 @@ A modern guard-tour and incident reporting app, built as an alternative to rigid
 
 ## Live demo
 
-[Open Rover Post](https://ryzenrover.github.io/Rover-Post/)
+[Rover Post demo](https://ryzenrover.github.io/Rover-Post/)
 
 ## What it does
 
