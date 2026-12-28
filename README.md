@@ -2,6 +2,10 @@
 
 A modern guard-tour and incident reporting app, built as an alternative to rigid commercial security tools. Rover Post logs patrol check-ins, incidents, and shift status, and turns each one into a structured JSON event that a security monitoring system can ingest. All sample data is fictional.
 
+## Live demo
+
+[Open Rover Post](https://ryzenrover.github.io/Rover-Post/)
+
 ## What it does
 
 - Track shift status as Active, Break, or Off Duty, and log clock-in and clock-out
@@ -21,7 +25,7 @@ npm install
 npm run dev
 ```
 
-Open http://127.0.0.1:5173.
+Then open http://127.0.0.1:5173 on that same computer. That address only works while the local development server is running.
 
 ## Production build
 
