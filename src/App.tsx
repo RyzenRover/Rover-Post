@@ -324,7 +324,7 @@ export default function App() {
         {tab === 'siem' ? <SiemPanel events={state.events} onToast={showToast} /> : null}
 
         <footer className="flex flex-wrap items-center justify-between gap-2 pb-4 text-xs text-mute">
-          <p>Synthetic sample data for Northline Campus. Stored in this browser only.</p>
+          <p>Fictional sample data for Northline Campus. Stored in this browser only.</p>
           <button
             type="button"
             data-testid="reset-sample"
