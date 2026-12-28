@@ -19,7 +19,7 @@ export function TopBar({ officer, shiftStatus, shiftLog, onShiftChange }: TopBar
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-3">
             <img
-              src="/logo.png"
+              src={`${import.meta.env.BASE_URL}logo.png`}
               alt="Rover Post"
               data-testid="app-logo"
               className="h-12 w-12 shrink-0 rounded-lg border border-line bg-ink object-cover sm:h-14 sm:w-14"
