@@ -10,11 +10,16 @@ interface TopBarProps {
 
 const STATUSES: ShiftStatus[] = ['active', 'break', 'off_duty']
 
-export function TopBar({ officer, shiftStatus, shiftLog, onShiftChange }: TopBarProps) {
+export function TopBar({
+  officer,
+  shiftStatus,
+  shiftLog,
+  onShiftChange,
+}: TopBarProps) {
   const latest = shiftLog[0]
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-ink/95 backdrop-blur">
+    <header className="z-30 border-b border-line bg-ink/95 backdrop-blur md:sticky md:top-0">
       <div className="mx-auto flex max-w-7xl flex-col gap-3 px-3 py-3 sm:px-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-3">
@@ -31,12 +36,16 @@ export function TopBar({ officer, shiftStatus, shiftLog, onShiftChange }: TopBar
               <h1 className="truncate text-xl font-semibold text-paper sm:text-2xl">
                 {officer.name}
               </h1>
-              <p className="mt-1 text-sm text-mute">
-                Badge <span className="font-mono text-paper">{officer.badgeId}</span>
-                <span className="mx-2 text-line">|</span>
-                Post <span className="font-mono text-paper">{officer.postId}</span>
-                <span className="mx-2 text-line">|</span>
-                <span className="text-paper">{officer.site}</span>
+              <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-mute">
+                <span className="whitespace-nowrap">
+                  Badge <span className="font-mono text-paper">{officer.badgeId}</span>
+                </span>
+                <span className="text-line">|</span>
+                <span className="whitespace-nowrap">
+                  Post <span className="font-mono text-paper">{officer.postId}</span>
+                </span>
+                <span className="text-line">|</span>
+                <span className="whitespace-nowrap text-paper">{officer.site}</span>
               </p>
             </div>
           </div>
@@ -87,15 +96,13 @@ export function TopBar({ officer, shiftStatus, shiftLog, onShiftChange }: TopBar
         </div>
 
         {latest ? (
-          <p className="text-xs text-mute" data-testid="shift-log-latest">
+          <p className="break-words text-xs text-mute" data-testid="shift-log-latest">
             Last clock event:{' '}
             <span className="font-mono text-paper">{latest.action.replace('_', ' ')}</span>
             {' · '}
             {shiftLabel(latest.previousStatus)} → {shiftLabel(latest.newStatus)}
             {' · '}
-            <span className="font-mono">{latest.timestamp}</span>
-            {' · '}
-            {formatClock(latest.timestamp)}
+            <span className="font-mono">{formatClock(latest.timestamp)}</span>
           </p>
         ) : null}
       </div>

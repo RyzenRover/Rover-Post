@@ -1,4 +1,5 @@
 import type { AppState, Checkpoint, Incident, Officer, SiemEvent } from '../types'
+import { createSampleBadgeEvents } from '../lib/badges'
 import { incidentId, minutesAgoIso } from '../lib/format'
 import { buildSiemEvent, incidentReportEvent, tagSeverity } from '../lib/siem'
 
@@ -30,8 +31,12 @@ export function blankCheckpoints(): Checkpoint[] {
 export function createSeedState(): AppState {
   const officer = SAMPLE_OFFICER
   const clockInAt = minutesAgoIso(96)
+  const priorLobbyAt = minutesAgoIso(91)
+  const priorServerAt = new Date(Date.parse(priorLobbyAt) + 18_000).toISOString()
   const lobbyAt = minutesAgoIso(82)
   const serverAt = minutesAgoIso(61)
+  const readerFaultAt = minutesAgoIso(40)
+  const forcedEntryAt = minutesAgoIso(38)
   const incidentTimes = [
     minutesAgoIso(74),
     minutesAgoIso(58),
@@ -60,6 +65,47 @@ export function createSeedState(): AppState {
     },
   })
   events.push(clockIn)
+
+  events.push(
+    buildSiemEvent({
+      seq: eventSeq++,
+      timestamp: priorLobbyAt,
+      event_type: 'checkpoint_checkin',
+      severity: tagSeverity('All Clear'),
+      officer,
+      zone: 'Main Lobby',
+      status: 'checked_in',
+      details: {
+        checkpoint_id: 'cp-lobby',
+        checkpoint_name: 'Main Lobby',
+        tag: 'All Clear',
+        note: 'Prior tour scan used only for detection history.',
+        tour_number: 0,
+        officer_name: officer.name,
+        post_id: officer.postId,
+      },
+    }),
+  )
+  events.push(
+    buildSiemEvent({
+      seq: eventSeq++,
+      timestamp: priorServerAt,
+      event_type: 'checkpoint_checkin',
+      severity: tagSeverity('All Clear'),
+      officer,
+      zone: 'Server Room Door',
+      status: 'checked_in',
+      details: {
+        checkpoint_id: 'cp-server',
+        checkpoint_name: 'Server Room Door',
+        tag: 'All Clear',
+        note: 'Prior tour scan recorded 18 seconds after Main Lobby.',
+        tour_number: 0,
+        officer_name: officer.name,
+        post_id: officer.postId,
+      },
+    }),
+  )
 
   const checkpoints = blankCheckpoints()
   checkpoints[0] = {
@@ -129,7 +175,7 @@ export function createSeedState(): AppState {
         'Badge reader at Server Room Door timed out on two consecutive swipes. Door remained secured; facilities ticket opened.',
       status: 'Open',
       officerId: officer.badgeId,
-      eventId: eventIdAt(eventSeq),
+      eventId: '',
     },
     {
       id: incidentId(143),
@@ -141,7 +187,7 @@ export function createSeedState(): AppState {
         'Wet floor along the Loading Dock apron after overnight wash. Cone placed and the lane marked until dry.',
       status: 'Open',
       officerId: officer.badgeId,
-      eventId: eventIdAt(eventSeq),
+      eventId: '',
     },
     {
       id: incidentId(144),
@@ -153,7 +199,7 @@ export function createSeedState(): AppState {
         'Level 2 lamp over stall 18 is out. Area still usable; lighting ticket logged for day crew.',
       status: 'Closed',
       officerId: officer.badgeId,
-      eventId: eventIdAt(eventSeq),
+      eventId: '',
     },
     {
       id: incidentId(145),
@@ -165,7 +211,7 @@ export function createSeedState(): AppState {
         'Perimeter Gate contact alarm pulsed for 11 seconds, then restored. No forced entry found on visual check.',
       status: 'Open',
       officerId: officer.badgeId,
-      eventId: eventIdAt(eventSeq),
+      eventId: '',
     },
     {
       id: incidentId(146),
@@ -177,11 +223,36 @@ export function createSeedState(): AppState {
         'Unbadged person observed on Parking Deck Level 1. Escorted to Visitor Vestibule; identity check in progress.',
       status: 'Acknowledged',
       officerId: officer.badgeId,
-      eventId: eventIdAt(eventSeq),
+      eventId: '',
+    },
+    {
+      id: incidentId(147),
+      createdAt: readerFaultAt,
+      category: 'Access Control',
+      severity: 'High',
+      zone: 'Server Room Door',
+      narrative:
+        'Badge reader fault at Server Room Door: valid staff badge denied twice and the reader stayed offline.',
+      status: 'Open',
+      officerId: officer.badgeId,
+      eventId: '',
+    },
+    {
+      id: incidentId(148),
+      createdAt: forcedEntryAt,
+      category: 'Forced Entry',
+      severity: 'Critical',
+      zone: 'Server Room Door',
+      narrative:
+        'Forced Entry at Server Room Door two minutes after the reader fault. Door found ajar; room visually cleared.',
+      status: 'Open',
+      officerId: officer.badgeId,
+      eventId: '',
     },
   ]
 
-  for (const incident of incidents) {
+  for (const incident of incidents.slice(0, 5)) {
+    incident.eventId = eventIdAt(eventSeq)
     events.push(incidentReportEvent(eventSeq++, officer, { ...incident, status: 'Open' }))
   }
 
@@ -227,8 +298,13 @@ export function createSeedState(): AppState {
     }),
   )
 
+  for (const incident of incidents.slice(5)) {
+    incident.eventId = eventIdAt(eventSeq)
+    events.push(incidentReportEvent(eventSeq++, officer, { ...incident, status: 'Open' }))
+  }
+
   return {
-    version: 1,
+    version: 2,
     officer,
     shiftStatus: 'active',
     shiftLog: [
@@ -243,9 +319,14 @@ export function createSeedState(): AppState {
     checkpoints,
     incidents,
     events,
-    nextIncidentSeq: 147,
+    nextIncidentSeq: 149,
     nextEventSeq: eventSeq,
     tourNumber: 1,
+    badgeEvents: createSampleBadgeEvents(),
+    hashChain: [],
+    tamperLocked: false,
+    role: 'soc',
+    connector: 'splunk',
   }
 }
 

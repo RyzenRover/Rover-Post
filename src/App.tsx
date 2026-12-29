@@ -1,10 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
+import { DetectPanel } from './components/DetectPanel'
 import { IncidentPanel } from './components/IncidentPanel'
 import { KpiStrip } from './components/KpiStrip'
 import { PatrolPanel } from './components/PatrolPanel'
+import { RoleSwitcher } from './components/RoleSwitcher'
 import { SiemPanel } from './components/SiemPanel'
+import { TimelinePanel } from './components/TimelinePanel'
 import { TopBar } from './components/TopBar'
 import { blankCheckpoints, createSeedState } from './data/seed'
+import { createSampleBadgeEvents } from './lib/badges'
+import { runDetectionRules } from './lib/detect'
 import {
   incidentId,
   incidentStatusKey,
@@ -12,24 +17,24 @@ import {
   shiftAction,
   toSiemSeverity,
 } from './lib/format'
+import { buildHashChain, chainsMatch, verifyHashChain } from './lib/hash'
 import { computeKpis } from './lib/kpis'
+import { defaultTabForRole, ROLE_TABS, roleCanSee, TAB_LABELS } from './lib/roles'
 import { buildSiemEvent, shiftSeverity, tagSeverity } from './lib/siem'
-import { clearState, loadState, saveState } from './lib/storage'
+import { clearState, loadState, saveState, tamperStoredRecord } from './lib/storage'
 import type {
   AppState,
+  BadgeEvent,
   CheckpointTag,
+  DemoRole,
   IncidentCategory,
   IncidentStatus,
+  IntegrityReport,
   Severity,
   ShiftStatus,
+  SiemConnectorId,
   TabId,
 } from './types'
-
-const TABS: Array<{ id: TabId; label: string }> = [
-  { id: 'patrol', label: 'Patrol' },
-  { id: 'incidents', label: 'Incidents' },
-  { id: 'siem', label: 'SIEM' },
-]
 
 export default function App() {
   const [state, setState] = useState<AppState>(() => loadState())
@@ -37,10 +42,37 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null)
   const [draftTags, setDraftTags] = useState<Record<string, CheckpointTag>>({})
   const [draftNotes, setDraftNotes] = useState<Record<string, string>>({})
+  const [integrity, setIntegrity] = useState<IntegrityReport | null>(null)
+
+  const alerts = useMemo(() => runDetectionRules(state), [state])
+  const kpis = useMemo(() => computeKpis(state, alerts), [alerts, state])
+  const visibleTabs = ROLE_TABS[state.role]
+  const activeTab = roleCanSee(state.role, tab) ? tab : defaultTabForRole(state.role)
 
   useEffect(() => {
     saveState(state)
   }, [state])
+
+  useEffect(() => {
+    if (state.tamperLocked) return
+    let cancelled = false
+    void buildHashChain(state.events).then((chain) => {
+      if (cancelled) return
+      setState((current) => {
+        if (current.tamperLocked) return current
+        if (chainsMatch(current.hashChain, chain)) return current
+        return { ...current, hashChain: chain }
+      })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [state.events, state.tamperLocked])
+
+  useEffect(() => {
+    if (!state.tamperLocked) return
+    void verifyHashChain(state.events, state.hashChain).then(setIntegrity)
+  }, [state.events, state.hashChain, state.tamperLocked])
 
   useEffect(() => {
     if (!toast) return
@@ -48,10 +80,18 @@ export default function App() {
     return () => window.clearTimeout(timer)
   }, [toast])
 
-  const kpis = useMemo(() => computeKpis(state), [state])
-
   function showToast(message: string) {
     setToast(message)
+  }
+
+  function handleRoleChange(role: DemoRole) {
+    setState((current) => ({ ...current, role }))
+    setTab(defaultTabForRole(role))
+    showToast(`Demo role set to ${role === 'soc' ? 'Security Operations Center analyst' : role}`)
+  }
+
+  function handleConnectorChange(connector: SiemConnectorId) {
+    setState((current) => ({ ...current, connector }))
   }
 
   function handleShiftChange(next: ShiftStatus) {
@@ -79,6 +119,7 @@ export default function App() {
         ...current,
         shiftStatus: next,
         nextEventSeq: current.nextEventSeq + 1,
+        tamperLocked: false,
         shiftLog: [
           {
             id: event.event_id,
@@ -124,6 +165,7 @@ export default function App() {
       return {
         ...current,
         nextEventSeq: current.nextEventSeq + 1,
+        tamperLocked: false,
         checkpoints: current.checkpoints.map((item) =>
           item.id === checkpointId
             ? { ...item, checkedInAt: timestamp, tag, note, eventId: event.event_id }
@@ -141,6 +183,7 @@ export default function App() {
       if (!checkpoint?.checkedInAt || !checkpoint.eventId) return current
       return {
         ...current,
+        tamperLocked: false,
         checkpoints: current.checkpoints.map((item) =>
           item.id === checkpointId ? { ...item, tag, note } : item,
         ),
@@ -203,6 +246,7 @@ export default function App() {
         ...current,
         nextIncidentSeq: current.nextIncidentSeq + 1,
         nextEventSeq: current.nextEventSeq + 1,
+        tamperLocked: false,
         incidents: [
           {
             id,
@@ -248,6 +292,7 @@ export default function App() {
       return {
         ...current,
         nextEventSeq: current.nextEventSeq + 1,
+        tamperLocked: false,
         incidents: current.incidents.map((item) =>
           item.id === id ? { ...item, status } : item,
         ),
@@ -256,12 +301,45 @@ export default function App() {
     })
   }
 
+  function handleImportBadges(badgeEvents: BadgeEvent[]) {
+    setState((current) => ({ ...current, badgeEvents }))
+  }
+
+  function handleLoadSampleBadges() {
+    setState((current) => ({ ...current, badgeEvents: createSampleBadgeEvents() }))
+    showToast('Sample badge events loaded')
+  }
+
+  async function handleVerify() {
+    const chain =
+      state.hashChain.length === state.events.length
+        ? state.hashChain
+        : await buildHashChain(state.events)
+    if (!state.tamperLocked && !chainsMatch(state.hashChain, chain)) {
+      setState((current) => ({ ...current, hashChain: chain }))
+    }
+    const report = await verifyHashChain(state.events, state.tamperLocked ? state.hashChain : chain)
+    setIntegrity(report)
+    showToast(report.ok ? 'Integrity check passed' : 'Integrity check failed')
+  }
+
+  function handleSimulateTamper() {
+    const changed = tamperStoredRecord()
+    if (!changed) {
+      showToast('Could not edit the stored record')
+      return
+    }
+    setState(loadState())
+    showToast('Stored record edited without rehashing')
+  }
+
   function handleReset() {
     clearState()
     const seed = createSeedState()
     setState(seed)
     setDraftTags({})
     setDraftNotes({})
+    setIntegrity(null)
     setTab('patrol')
     showToast('Sample shift restored')
   }
@@ -275,28 +353,38 @@ export default function App() {
         onShiftChange={handleShiftChange}
       />
 
-      <main className="mx-auto flex max-w-7xl flex-col gap-4 px-3 py-4 sm:px-5">
+      <main className="mx-auto flex max-w-7xl flex-col gap-4 overflow-x-hidden px-3 py-4 sm:px-5">
+        <RoleSwitcher role={state.role} onRoleChange={handleRoleChange} />
         <KpiStrip kpis={kpis} />
 
+        {integrity && !integrity.ok ? (
+          <p
+            data-testid="integrity-banner"
+            className="rounded-xl border border-crit/50 bg-crit/15 px-4 py-3 text-sm text-crit"
+          >
+            {integrity.message}
+          </p>
+        ) : null}
+
         <nav className="hidden gap-2 md:flex" aria-label="Dashboard sections">
-          {TABS.map((item) => (
+          {visibleTabs.map((item) => (
             <button
-              key={item.id}
+              key={item}
               type="button"
-              data-testid={`tab-${item.id}`}
-              onClick={() => setTab(item.id)}
+              data-testid={`tab-${item}`}
+              onClick={() => setTab(item)}
               className={`min-h-12 flex-1 rounded-xl border px-4 text-sm font-semibold uppercase tracking-wide ${
-                tab === item.id
+                activeTab === item
                   ? 'border-amber bg-amber/15 text-amber'
                   : 'border-line bg-panel text-mute'
               }`}
             >
-              {item.label}
+              {TAB_LABELS[item]}
             </button>
           ))}
         </nav>
 
-        {tab === 'patrol' ? (
+        {activeTab === 'patrol' ? (
           <PatrolPanel
             checkpoints={state.checkpoints}
             tourNumber={state.tourNumber}
@@ -311,7 +399,7 @@ export default function App() {
           />
         ) : null}
 
-        {tab === 'incidents' ? (
+        {activeTab === 'incidents' ? (
           <IncidentPanel
             incidents={state.incidents}
             nextId={incidentId(state.nextIncidentSeq)}
@@ -321,7 +409,39 @@ export default function App() {
           />
         ) : null}
 
-        {tab === 'siem' ? <SiemPanel events={state.events} onToast={showToast} /> : null}
+        {activeTab === 'timeline' ? (
+          <TimelinePanel
+            events={state.events}
+            incidents={state.incidents}
+            badgeEvents={state.badgeEvents}
+            onImport={handleImportBadges}
+            onLoadSample={handleLoadSampleBadges}
+            onToast={showToast}
+          />
+        ) : null}
+
+        {activeTab === 'detect' ? (
+          <DetectPanel
+            alerts={alerts}
+            showWebhooks={state.role === 'soc'}
+            onToast={showToast}
+          />
+        ) : null}
+
+        {activeTab === 'siem' ? (
+          <SiemPanel
+            events={state.events}
+            incidents={state.incidents}
+            hashChain={state.hashChain}
+            connector={state.connector}
+            integrity={integrity}
+            tamperLocked={state.tamperLocked}
+            onConnectorChange={handleConnectorChange}
+            onVerify={() => void handleVerify()}
+            onSimulateTamper={handleSimulateTamper}
+            onToast={showToast}
+          />
+        ) : null}
 
         <footer className="flex flex-wrap items-center justify-between gap-2 pb-4 text-xs text-mute">
           <p>Fictional sample data for Northline Campus. Stored in this browser only.</p>
@@ -337,23 +457,27 @@ export default function App() {
       </main>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-ink/95 px-3 py-2 backdrop-blur md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-ink/95 px-2 py-2 backdrop-blur md:hidden"
         aria-label="Mobile sections"
       >
-        <div className="grid grid-cols-3 gap-2">
-          {TABS.map((item) => (
+        <div
+          className="grid gap-2"
+          style={{ gridTemplateColumns: `repeat(${visibleTabs.length}, minmax(0, 1fr))` }}
+        >
+          {visibleTabs.map((item) => (
             <button
-              key={item.id}
+              key={item}
               type="button"
-              data-testid={`mobile-tab-${item.id}`}
-              onClick={() => setTab(item.id)}
-              className={`min-h-12 rounded-xl border text-sm font-semibold uppercase tracking-wide ${
-                tab === item.id
+              data-testid={`mobile-tab-${item}`}
+              onClick={() => setTab(item)}
+              aria-label={TAB_LABELS[item]}
+              className={`min-h-12 rounded-xl border px-0.5 text-[10px] font-semibold uppercase leading-tight tracking-normal ${
+                activeTab === item
                   ? 'border-amber bg-amber/15 text-amber'
                   : 'border-line bg-panel text-mute'
               }`}
             >
-              {item.label}
+              {TAB_LABELS[item]}
             </button>
           ))}
         </div>

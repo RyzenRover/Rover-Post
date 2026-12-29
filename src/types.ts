@@ -8,6 +8,7 @@ export type CheckpointTag =
 
 export type IncidentCategory =
   | 'Access Control'
+  | 'Forced Entry'
   | 'Trespassing'
   | 'Safety Hazard'
   | 'Maintenance'
@@ -26,7 +27,15 @@ export type EventType =
   | 'incident_report'
   | 'incident_status'
 
-export type TabId = 'patrol' | 'incidents' | 'siem'
+export type TabId = 'patrol' | 'incidents' | 'timeline' | 'detect' | 'siem'
+
+export type DemoRole = 'officer' | 'supervisor' | 'soc'
+
+export type SiemConnectorId = 'splunk' | 'sentinel' | 'elastic' | 'syslog'
+
+export type BadgeResult = 'granted' | 'denied' | 'forced' | 'held_open'
+
+export type ReaderStatus = 'ok' | 'fault' | 'offline'
 
 export interface Officer {
   name: string
@@ -79,8 +88,53 @@ export interface SiemEvent {
   details: Record<string, unknown>
 }
 
+export interface HashLink {
+  event_id: string
+  prev_hash: string
+  event_hash: string
+}
+
+export interface BadgeEvent {
+  id: string
+  timestamp: string
+  badge_id: string
+  holder: string
+  door: string
+  zone: string
+  result: BadgeResult
+  reader_status: ReaderStatus
+}
+
+export interface DetectionRule {
+  id: string
+  name: string
+  severity: SiemSeverity
+  summary: string
+  logic: string
+}
+
+export interface DetectionAlert {
+  id: string
+  ruleId: string
+  ruleName: string
+  severity: SiemSeverity
+  title: string
+  detail: string
+  timestamp: string
+  zone: string
+  relatedEventIds: string[]
+}
+
+export interface IntegrityReport {
+  ok: boolean
+  checkedAt: string
+  eventCount: number
+  firstBrokenEventId: string | null
+  message: string
+}
+
 export interface AppState {
-  version: 1
+  version: 2
   officer: Officer
   shiftStatus: ShiftStatus
   shiftLog: ShiftLogEntry[]
@@ -90,6 +144,11 @@ export interface AppState {
   nextIncidentSeq: number
   nextEventSeq: number
   tourNumber: number
+  badgeEvents: BadgeEvent[]
+  hashChain: HashLink[]
+  tamperLocked: boolean
+  role: DemoRole
+  connector: SiemConnectorId
 }
 
 export const CHECKPOINT_TAGS: CheckpointTag[] = [
@@ -101,6 +160,7 @@ export const CHECKPOINT_TAGS: CheckpointTag[] = [
 
 export const INCIDENT_CATEGORIES: IncidentCategory[] = [
   'Access Control',
+  'Forced Entry',
   'Trespassing',
   'Safety Hazard',
   'Maintenance',
@@ -150,3 +210,18 @@ export const REQUIRED_SIEM_KEYS = [
   'status',
   'details',
 ] as const
+
+export const DEMO_ROLES: Array<{ id: DemoRole; label: string }> = [
+  { id: 'officer', label: 'Officer' },
+  { id: 'supervisor', label: 'Supervisor' },
+  { id: 'soc', label: 'Security Operations Center analyst' },
+]
+
+export const SIEM_CONNECTORS: Array<{ id: SiemConnectorId; label: string }> = [
+  { id: 'splunk', label: 'Splunk HTTP Event Collector' },
+  { id: 'sentinel', label: 'Microsoft Sentinel (Log Analytics)' },
+  { id: 'elastic', label: 'Elastic' },
+  { id: 'syslog', label: 'Syslog in Common Event Format' },
+]
+
+export const GENESIS_HASH = '0'.repeat(64)
