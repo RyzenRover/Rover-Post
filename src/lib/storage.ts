@@ -47,6 +47,10 @@ function migrate(parsed: Record<string, unknown>): AppState | null {
       tamperLocked: parsed.tamperLocked === true,
       role: isRole(parsed.role) ? parsed.role : 'soc',
       connector: isConnector(parsed.connector) ? parsed.connector : 'splunk',
+      knownBleDevices: Array.isArray(parsed.knownBleDevices)
+        ? (parsed.knownBleDevices as AppState['knownBleDevices'])
+        : seed.knownBleDevices,
+      bleSweeps: Array.isArray(parsed.bleSweeps) ? (parsed.bleSweeps as AppState['bleSweeps']) : seed.bleSweeps,
     }
   }
 

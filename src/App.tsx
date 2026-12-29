@@ -9,6 +9,12 @@ import { TimelinePanel } from './components/TimelinePanel'
 import { TopBar } from './components/TopBar'
 import { blankCheckpoints, createSeedState } from './data/seed'
 import { createSampleBadgeEvents } from './lib/badges'
+import {
+  detectBleCapability,
+  observationsFromRaw,
+  runRealLeScan,
+  runSimulatedSweep,
+} from './lib/ble'
 import { runDetectionRules } from './lib/detect'
 import {
   incidentId,
@@ -25,6 +31,7 @@ import { clearState, loadState, saveState, tamperStoredRecord } from './lib/stor
 import type {
   AppState,
   BadgeEvent,
+  BleSweep,
   CheckpointTag,
   DemoRole,
   IncidentCategory,
@@ -43,6 +50,7 @@ export default function App() {
   const [draftTags, setDraftTags] = useState<Record<string, CheckpointTag>>({})
   const [draftNotes, setDraftNotes] = useState<Record<string, string>>({})
   const [integrity, setIntegrity] = useState<IntegrityReport | null>(null)
+  const [sweepBusyId, setSweepBusyId] = useState<string | null>(null)
 
   const alerts = useMemo(() => runDetectionRules(state), [state])
   const kpis = useMemo(() => computeKpis(state, alerts), [alerts, state])
@@ -333,6 +341,131 @@ export default function App() {
     showToast('Stored record edited without rehashing')
   }
 
+  async function recordSweep(checkpointId: string, mode: 'simulated' | 'web_bluetooth') {
+    const checkpoint = state.checkpoints.find((item) => item.id === checkpointId)
+    if (!checkpoint || state.shiftStatus !== 'active') return
+    setSweepBusyId(checkpointId)
+    try {
+      const devices =
+        mode === 'simulated'
+          ? await runSimulatedSweep(checkpointId, state.bleSweeps)
+          : await observationsFromRaw(await runRealLeScan(), checkpointId, state.bleSweeps)
+      setState((current) => {
+        const timestamp = nowIso()
+        const flagged = devices.filter((device) => device.flagged)
+        const event = buildSiemEvent({
+          seq: current.nextEventSeq,
+          timestamp,
+          event_type: 'ble_sweep',
+          severity: flagged.length ? 'high' : 'info',
+          officer: current.officer,
+          zone: checkpoint.zone,
+          status: flagged.length ? 'flagged' : 'clear',
+          details: {
+            sweep_id: `BLE-SWEEP-${String(current.bleSweeps.length + 1).padStart(4, '0')}`,
+            checkpoint_id: checkpoint.id,
+            checkpoint_name: checkpoint.name,
+            mode,
+            mode_note:
+              mode === 'simulated'
+                ? 'Simulated sweep with synthetic devices. No live Bluetooth scan was performed.'
+                : 'Real Web Bluetooth scan. Device identifiers were hashed in this browser.',
+            device_count: devices.length,
+            flagged_count: flagged.length,
+            devices,
+            officer_name: current.officer.name,
+            post_id: current.officer.postId,
+          },
+        })
+        const sweep: BleSweep = {
+          id: String(event.details.sweep_id),
+          checkpointId: checkpoint.id,
+          checkpointName: checkpoint.name,
+          zone: checkpoint.zone,
+          timestamp,
+          mode,
+          modeNote: String(event.details.mode_note),
+          devices,
+          eventId: event.event_id,
+          incidentId: null,
+        }
+        return {
+          ...current,
+          nextEventSeq: current.nextEventSeq + 1,
+          tamperLocked: false,
+          bleSweeps: [sweep, ...current.bleSweeps],
+          events: [...current.events, event],
+        }
+      })
+      showToast(
+        mode === 'simulated'
+          ? 'Simulated Bluetooth sweep complete'
+          : 'Real Bluetooth scan complete',
+      )
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'Bluetooth scan failed.'
+      showToast(message)
+    } finally {
+      setSweepBusyId(null)
+    }
+  }
+
+  function handleFileBleIncident(sweepId: string, hashedId: string) {
+    setState((current) => {
+      if (current.shiftStatus === 'off_duty') return current
+      const sweep = current.bleSweeps.find((item) => item.id === sweepId)
+      const device = sweep?.devices.find((item) => item.hashedId === hashedId)
+      if (!sweep || !device || sweep.incidentId) return current
+      const timestamp = nowIso()
+      const id = incidentId(current.nextIncidentSeq)
+      const narrative = `Bluetooth Low Energy sweep at ${sweep.checkpointName} flagged ${device.name} (${device.hashedId}). ${device.reasons.join('; ')}. Received signal strength indicator ${device.rssi} dBm, ${device.proximity}.`
+      const event = buildSiemEvent({
+        seq: current.nextEventSeq,
+        timestamp,
+        event_type: 'incident_report',
+        severity: 'high',
+        officer: current.officer,
+        zone: sweep.zone,
+        status: 'open',
+        details: {
+          incident_id: id,
+          category: 'Surveillance Device',
+          severity: 'High',
+          narrative,
+          officer_name: current.officer.name,
+          post_id: current.officer.postId,
+          sweep_id: sweep.id,
+          hashed_id: device.hashedId,
+        },
+      })
+      return {
+        ...current,
+        nextIncidentSeq: current.nextIncidentSeq + 1,
+        nextEventSeq: current.nextEventSeq + 1,
+        tamperLocked: false,
+        incidents: [
+          {
+            id,
+            createdAt: timestamp,
+            category: 'Surveillance Device',
+            severity: 'High',
+            zone: sweep.zone,
+            narrative,
+            status: 'Open',
+            officerId: current.officer.badgeId,
+            eventId: event.event_id,
+          },
+          ...current.incidents,
+        ],
+        bleSweeps: current.bleSweeps.map((item) =>
+          item.id === sweepId ? { ...item, incidentId: id } : item,
+        ),
+        events: [...current.events, event],
+      }
+    })
+    showToast('Surveillance incident filed')
+  }
+
   function handleReset() {
     clearState()
     const seed = createSeedState()
@@ -396,6 +529,19 @@ export default function App() {
             onCheckIn={handleCheckIn}
             onUpdateChecked={handleUpdateChecked}
             onNextTour={handleNextTour}
+            knownBleDevices={state.knownBleDevices}
+            bleSweeps={state.bleSweeps}
+            sweepBusyId={sweepBusyId}
+            onSimulatedSweep={(checkpointId) => void recordSweep(checkpointId, 'simulated')}
+            onRealSweep={(checkpointId) => {
+              const capability = detectBleCapability()
+              if (!capability.leScan) {
+                showToast('Real Bluetooth scanning is not available. Simulated sweep remains the default.')
+                return
+              }
+              void recordSweep(checkpointId, 'web_bluetooth')
+            }}
+            onFileBleIncident={handleFileBleIncident}
           />
         ) : null}
 

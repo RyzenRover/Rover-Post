@@ -20,6 +20,14 @@ A modern guard-tour and incident reporting app, built as an alternative to rigid
 - Chain every event with a Secure Hash Algorithm 256-bit (SHA-256) digest using Web Crypto, then use Verify integrity to catch an edited stored record
 - Preview Microsoft Teams, Slack, and generic ticketing webhook payloads when an incident or alert fires
 - Switch a clearly labeled demo role among Officer, Supervisor, and Security Operations Center analyst; there is no real sign-in
+- Run a Bluetooth Low Energy (BLE) sweep at a checkpoint, compare results with a fictional known-device baseline, and flag unknown or persistent devices with a suspicion score
+- Feed suspicious sweep findings into the event stream, Open Cybersecurity Schema Framework mapping, Security Information and Event Management previews, hash chain, and detection rule RP-DET-004, then file an incident from a flagged device
+
+## Bluetooth sweep limits
+
+The public demo runs a clearly labeled simulated sweep with synthetic devices by default. A real scan is offered only when the browser exposes experimental passive Web Bluetooth scanning. `requestDevice` needs a user gesture and a device chooser, passive `requestLEScan` is experimental and behind a flag in Chrome, and iOS Safari has no Web Bluetooth. The app never claims a scan happened when it did not, and it shows which mode is running.
+
+This sweep is a patrol aid, not a replacement for professional technical surveillance countermeasures (TSCM). Many listening devices use Wi-Fi, cellular, or no radio at all, and phones randomize Bluetooth addresses, so a clean sweep does not prove a room is clean. Real identifiers are only shortened or hashed and stay in the browser.
 
 ## Sample data
 

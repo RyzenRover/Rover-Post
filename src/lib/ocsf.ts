@@ -140,6 +140,36 @@ function classForEvent(event: SiemEvent): {
     }
   }
 
+  if (event.event_type === 'ble_sweep') {
+    const flagged = Number(event.details.flagged_count ?? 0)
+    const checkpoint = String(event.details.checkpoint_name ?? event.zone)
+    if (flagged > 0) {
+      return {
+        class_uid: 2004,
+        class_name: 'Detection Finding',
+        category_uid: 2,
+        category_name: 'Findings',
+        activity_id: 1,
+        activity_name: 'Create',
+        message: `Bluetooth Low Energy sweep at ${checkpoint} flagged ${flagged} device${flagged === 1 ? '' : 's'}`,
+        finding: {
+          uid: String(event.details.sweep_id ?? event.event_id),
+          title: `Bluetooth sweep at ${checkpoint}`,
+          desc: String(event.details.mode_note ?? 'Bluetooth sweep'),
+        },
+      }
+    }
+    return {
+      class_uid: 5001,
+      class_name: 'Device Inventory Info',
+      category_uid: 5,
+      category_name: 'Discovery',
+      activity_id: 1,
+      activity_name: 'Log',
+      message: `Bluetooth Low Energy sweep at ${checkpoint} found no unexpected devices`,
+    }
+  }
+
   if (event.event_type === 'incident_status') {
     const incidentId = String(event.details.incident_id ?? event.event_id)
     return {

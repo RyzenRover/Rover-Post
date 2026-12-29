@@ -1,6 +1,7 @@
-import type { Checkpoint, CheckpointTag, ShiftStatus } from '../types'
+import type { BleSweep, Checkpoint, CheckpointTag, KnownBleDevice, ShiftStatus } from '../types'
 import { CHECKPOINT_TAGS } from '../types'
 import { formatClock } from '../lib/format'
+import { BleSweepCard } from './BleSweepCard'
 
 interface PatrolPanelProps {
   checkpoints: Checkpoint[]
@@ -8,11 +9,17 @@ interface PatrolPanelProps {
   shiftStatus: ShiftStatus
   draftTags: Record<string, CheckpointTag>
   draftNotes: Record<string, string>
+  knownBleDevices: KnownBleDevice[]
+  bleSweeps: BleSweep[]
+  sweepBusyId: string | null
   onDraftTag: (id: string, tag: CheckpointTag) => void
   onDraftNote: (id: string, note: string) => void
   onCheckIn: (id: string) => void
   onUpdateChecked: (id: string, tag: CheckpointTag, note: string) => void
   onNextTour: () => void
+  onSimulatedSweep: (checkpointId: string) => void
+  onRealSweep: (checkpointId: string) => void
+  onFileBleIncident: (sweepId: string, hashedId: string) => void
 }
 
 export function PatrolPanel({
@@ -21,11 +28,17 @@ export function PatrolPanel({
   shiftStatus,
   draftTags,
   draftNotes,
+  knownBleDevices,
+  bleSweeps,
+  sweepBusyId,
   onDraftTag,
   onDraftNote,
   onCheckIn,
   onUpdateChecked,
   onNextTour,
+  onSimulatedSweep,
+  onRealSweep,
+  onFileBleIncident,
 }: PatrolPanelProps) {
   const checked = checkpoints.filter((checkpoint) => checkpoint.checkedInAt).length
   const pct = Math.round((checked / checkpoints.length) * 100)
@@ -169,6 +182,17 @@ export function PatrolPanel({
                   Check in
                 </button>
               ) : null}
+
+              <BleSweepCard
+                checkpoint={checkpoint}
+                baseline={knownBleDevices.filter((device) => device.checkpointId === checkpoint.id)}
+                sweeps={bleSweeps}
+                shiftStatus={shiftStatus}
+                busy={sweepBusyId === checkpoint.id}
+                onSimulatedSweep={onSimulatedSweep}
+                onRealSweep={onRealSweep}
+                onFileIncident={onFileBleIncident}
+              />
             </li>
           )
         })}

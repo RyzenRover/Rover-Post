@@ -34,6 +34,15 @@ export const DETECTION_RULES: DetectionRule[] = [
     logic:
       'IF a badge reader_status is fault OR an Access Control incident mentions a reader fault AND a Forced Entry incident, Alarm Trigger, forced badge result, or Door Propped tag follows in the same zone within 15 minutes THEN alert critical.',
   },
+  {
+    id: 'RP-DET-004',
+    name: 'Unknown persistent Bluetooth device near sensitive area',
+    severity: 'high',
+    summary:
+      'Raises when a Bluetooth Low Energy sweep finds an unknown device near a sensitive area and the same hashed identifier persists or appears at more than one checkpoint.',
+    logic:
+      'IF a ble_sweep at Server Room Door flags a device that is not in the known-device baseline AND the same hashed identifier was seen in an earlier sweep or at another checkpoint THEN alert high.',
+  },
 ]
 
 const LATE_MS = 20 * 60_000
@@ -62,6 +71,7 @@ export function runDetectionRules(state: AppState, now = Date.now()): DetectionA
     ...lateCheckpointAlerts(state, now),
     ...fastScanAlerts(state.events),
     ...readerFaultCorrelationAlerts(state, now),
+    ...persistentBleAlerts(state),
   ].sort((left, right) => parseTime(right.timestamp) - parseTime(left.timestamp))
 }
 
@@ -260,4 +270,41 @@ function readerFaultCorrelationAlerts(state: AppState, now: number): DetectionAl
       relatedEvents: related.map((item) => `${item.sourceId} · ${item.label}`),
     }
   })
+}
+
+function persistentBleAlerts(state: AppState): DetectionAlert[] {
+  const alerts: DetectionAlert[] = []
+  const seen = new Set<string>()
+  for (const sweep of state.bleSweeps) {
+    if (sweep.zone !== 'Server Room Door') continue
+    for (const device of sweep.devices) {
+      if (!device.flagged || device.known) continue
+      const earlier = state.bleSweeps.filter(
+        (item) =>
+          item.id !== sweep.id &&
+          item.devices.some((other) => other.hashedId === device.hashedId),
+      )
+      const persistent = earlier.some((item) => item.checkpointId === sweep.checkpointId)
+      const elsewhere = earlier.some((item) => item.checkpointId !== sweep.checkpointId)
+      if (!persistent && !elsewhere) continue
+      if (seen.has(device.hashedId)) continue
+      seen.add(device.hashedId)
+      const relatedSweeps = [sweep, ...earlier]
+      alerts.push({
+        id: `ALT-ble-${device.hashedId}`,
+        ruleId: 'RP-DET-004',
+        ruleName: 'Unknown persistent Bluetooth device near sensitive area',
+        severity: 'high',
+        title: `Unknown persistent Bluetooth device near ${sweep.zone}`,
+        detail: `${device.name} (${device.hashedId}) scored ${device.suspicionScore} at ${sweep.checkpointName}. ${device.reasons.join('; ')}.`,
+        timestamp: sweep.timestamp,
+        zone: sweep.zone,
+        relatedEventIds: relatedSweeps.map((item) => item.eventId),
+        relatedEvents: relatedSweeps.map(
+          (item) => `${item.eventId} · ${item.mode} sweep at ${item.checkpointName}`,
+        ),
+      })
+    }
+  }
+  return alerts
 }

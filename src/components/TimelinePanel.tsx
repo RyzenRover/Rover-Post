@@ -12,7 +12,7 @@ interface TimelinePanelProps {
   onToast: (message: string) => void
 }
 
-type TimelineKind = 'patrol' | 'incident' | 'badge' | 'shift'
+type TimelineKind = 'patrol' | 'incident' | 'badge' | 'shift' | 'ble'
 
 interface TimelineItem {
   id: string
@@ -45,6 +45,15 @@ export function TimelinePanel({
           kind: 'patrol',
           title: `Patrol check-in · ${String(event.details.checkpoint_name ?? event.zone)}`,
           detail: String(event.details.note ?? event.status),
+          zone: event.zone,
+        })
+      } else if (event.event_type === 'ble_sweep') {
+        rows.push({
+          id: event.event_id,
+          timestamp: event.timestamp,
+          kind: 'ble',
+          title: `Bluetooth sweep · ${String(event.details.checkpoint_name ?? event.zone)}`,
+          detail: `${String(event.details.mode ?? 'simulated')} · ${String(event.details.flagged_count ?? 0)} flagged`,
           zone: event.zone,
         })
       } else if (event.event_type === 'shift_toggle') {
@@ -180,6 +189,7 @@ export function TimelinePanel({
             <option value="incident">Incidents</option>
             <option value="badge">Badge events</option>
             <option value="shift">Shift changes</option>
+            <option value="ble">Bluetooth sweeps</option>
           </select>
         </div>
       </div>

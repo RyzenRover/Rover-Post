@@ -14,6 +14,7 @@ export type IncidentCategory =
   | 'Maintenance'
   | 'Alarm Trigger'
   | 'Medical'
+  | 'Surveillance Device'
 
 export type Severity = 'Low' | 'Medium' | 'High' | 'Critical'
 
@@ -26,6 +27,7 @@ export type EventType =
   | 'checkpoint_checkin'
   | 'incident_report'
   | 'incident_status'
+  | 'ble_sweep'
 
 export type TabId = 'patrol' | 'incidents' | 'timeline' | 'detect' | 'siem'
 
@@ -36,6 +38,43 @@ export type SiemConnectorId = 'splunk' | 'sentinel' | 'elastic' | 'syslog'
 export type BadgeResult = 'granted' | 'denied' | 'forced' | 'held_open'
 
 export type ReaderStatus = 'ok' | 'fault' | 'offline'
+
+export type SweepMode = 'simulated' | 'web_bluetooth'
+
+export type BleProximity = 'near' | 'medium' | 'far'
+
+export interface KnownBleDevice {
+  checkpointId: string
+  name: string
+  hashedId: string
+  note: string
+}
+
+export interface BleObservation {
+  name: string
+  hashedId: string
+  rssi: number
+  proximity: BleProximity
+  advertised: string
+  manufacturer: string
+  suspicionScore: number
+  reasons: string[]
+  flagged: boolean
+  known: boolean
+}
+
+export interface BleSweep {
+  id: string
+  checkpointId: string
+  checkpointName: string
+  zone: string
+  timestamp: string
+  mode: SweepMode
+  modeNote: string
+  devices: BleObservation[]
+  eventId: string
+  incidentId: string | null
+}
 
 export interface Officer {
   name: string
@@ -150,6 +189,8 @@ export interface AppState {
   tamperLocked: boolean
   role: DemoRole
   connector: SiemConnectorId
+  knownBleDevices: KnownBleDevice[]
+  bleSweeps: BleSweep[]
 }
 
 export const CHECKPOINT_TAGS: CheckpointTag[] = [
@@ -167,6 +208,7 @@ export const INCIDENT_CATEGORIES: IncidentCategory[] = [
   'Maintenance',
   'Alarm Trigger',
   'Medical',
+  'Surveillance Device',
 ]
 
 export const SEVERITIES: Severity[] = ['Low', 'Medium', 'High', 'Critical']
@@ -178,6 +220,7 @@ export const EVENT_TYPES: EventType[] = [
   'checkpoint_checkin',
   'incident_report',
   'incident_status',
+  'ble_sweep',
 ]
 
 export const SIEM_SEVERITIES: SiemSeverity[] = [
