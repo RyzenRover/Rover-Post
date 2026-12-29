@@ -19,7 +19,7 @@ import {
 } from './lib/format'
 import { buildHashChain, chainsMatch, verifyHashChain } from './lib/hash'
 import { computeKpis } from './lib/kpis'
-import { defaultTabForRole, ROLE_TABS, roleCanSee, TAB_LABELS } from './lib/roles'
+import { defaultTabForRole, MOBILE_TAB_LABELS, ROLE_TABS, roleCanSee, TAB_LABELS } from './lib/roles'
 import { buildSiemEvent, shiftSeverity, tagSeverity } from './lib/siem'
 import { clearState, loadState, saveState, tamperStoredRecord } from './lib/storage'
 import type {
@@ -353,7 +353,7 @@ export default function App() {
         onShiftChange={handleShiftChange}
       />
 
-      <main className="mx-auto flex max-w-7xl flex-col gap-4 overflow-x-hidden px-3 py-4 sm:px-5">
+      <main className="mx-auto flex max-w-7xl flex-col gap-4 px-3 py-4 sm:px-5">
         <RoleSwitcher role={state.role} onRoleChange={handleRoleChange} />
         <KpiStrip kpis={kpis} />
 
@@ -471,13 +471,14 @@ export default function App() {
               data-testid={`mobile-tab-${item}`}
               onClick={() => setTab(item)}
               aria-label={TAB_LABELS[item]}
-              className={`min-h-12 rounded-xl border px-0.5 text-[10px] font-semibold uppercase leading-tight tracking-normal ${
+              className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl border px-0.5 text-[10px] font-semibold uppercase leading-none tracking-normal ${
                 activeTab === item
                   ? 'border-amber bg-amber/15 text-amber'
                   : 'border-line bg-panel text-mute'
               }`}
             >
-              {TAB_LABELS[item]}
+              <TabIcon tab={item} />
+              <span>{MOBILE_TAB_LABELS[item]}</span>
             </button>
           ))}
         </div>
@@ -492,5 +493,52 @@ export default function App() {
         </div>
       ) : null}
     </div>
+  )
+}
+
+function TabIcon({ tab }: { tab: TabId }) {
+  const common = 'h-4 w-4'
+  if (tab === 'patrol') {
+    return (
+      <svg className={common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <circle cx="12" cy="12" r="8" />
+        <path d="M12 8v4l3 2" />
+      </svg>
+    )
+  }
+  if (tab === 'incidents') {
+    return (
+      <svg className={common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <path d="M12 3 3 20h18L12 3z" />
+        <path d="M12 9v5" />
+        <path d="M12 17h.01" />
+      </svg>
+    )
+  }
+  if (tab === 'timeline') {
+    return (
+      <svg className={common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <path d="M5 5v14" />
+        <circle cx="5" cy="8" r="1.5" fill="currentColor" />
+        <circle cx="5" cy="16" r="1.5" fill="currentColor" />
+        <path d="M10 8h9M10 16h9" />
+      </svg>
+    )
+  }
+  if (tab === 'detect') {
+    return (
+      <svg className={common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <path d="M12 3 4 7v6c0 5 3.5 7.5 8 9 4.5-1.5 8-4 8-9V7l-8-4z" />
+      </svg>
+    )
+  }
+  return (
+    <svg className={common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M4 19V5" />
+      <path d="M4 19h16" />
+      <path d="M8 15v-4" />
+      <path d="M12 15V8" />
+      <path d="M16 15v-6" />
+    </svg>
   )
 }

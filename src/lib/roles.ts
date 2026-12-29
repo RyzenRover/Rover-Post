@@ -14,6 +14,14 @@ export const TAB_LABELS: Record<TabId, string> = {
   siem: 'SIEM',
 }
 
+export const MOBILE_TAB_LABELS: Record<TabId, string> = {
+  patrol: 'Patrol',
+  incidents: 'Incidents',
+  timeline: 'Timeline',
+  detect: 'Detect',
+  siem: 'SIEM',
+}
+
 export function roleCanSee(role: DemoRole, tab: TabId): boolean {
   return ROLE_TABS[role].includes(tab)
 }

@@ -79,6 +79,15 @@ export function DetectPanel({ alerts, showWebhooks, onToast }: DetectPanelProps)
                     </div>
                     <p className="mt-1 text-sm font-semibold text-paper">{alert.title}</p>
                     <p className="mt-1 text-sm text-mute">{alert.detail}</p>
+                    {alert.relatedEvents.length > 0 ? (
+                      <ul className="mt-2 space-y-1" data-testid={`alert-related-${alert.id}`}>
+                        {alert.relatedEvents.map((item) => (
+                          <li key={item} className="font-mono text-[11px] text-cyan">
+                            {item}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
                     <p className="mt-1 text-xs text-cyan">{alert.zone}</p>
                   </button>
                 </li>

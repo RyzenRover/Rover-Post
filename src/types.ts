@@ -123,6 +123,7 @@ export interface DetectionAlert {
   timestamp: string
   zone: string
   relatedEventIds: string[]
+  relatedEvents: string[]
 }
 
 export interface IntegrityReport {

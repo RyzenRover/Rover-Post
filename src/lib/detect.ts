@@ -91,6 +91,9 @@ function lateCheckpointAlerts(state: AppState, now: number): DetectionAlert[] {
       timestamp: new Date(previousTime + (missed ? MISSED_MS : LATE_MS)).toISOString(),
       zone: checkpoint.zone,
       relatedEventIds: checkpoint.eventId ? [checkpoint.eventId] : [],
+      relatedEvents: checkpoint.eventId
+        ? [`${checkpoint.eventId} · ${checkpoint.name} still pending`]
+        : [`${checkpoint.name} still pending`],
     })
     break
   }
@@ -119,12 +122,16 @@ function fastScanAlerts(events: SiemEvent[]): DetectionAlert[] {
       timestamp: current.timestamp,
       zone: current.zone,
       relatedEventIds: [previous.event_id, current.event_id],
+      relatedEvents: [
+        `${previous.event_id} · ${String(previous.details.checkpoint_name ?? previous.zone)}`,
+        `${current.event_id} · ${String(current.details.checkpoint_name ?? current.zone)}`,
+      ],
     })
   }
   return alerts
 }
 
-interface FaultMark {
+interface CorrelationMark {
   timestamp: number
   zone: string
   sourceId: string
@@ -132,10 +139,14 @@ interface FaultMark {
 }
 
 function readerFaultCorrelationAlerts(state: AppState, now: number): DetectionAlert[] {
-  const faults: FaultMark[] = []
+  const faults: CorrelationMark[] = []
 
   for (const badge of state.badgeEvents) {
-    if (badge.reader_status === 'fault' || badge.reader_status === 'offline') {
+    if (
+      (badge.reader_status === 'fault' || badge.reader_status === 'offline') &&
+      badge.result !== 'forced' &&
+      badge.result !== 'held_open'
+    ) {
       faults.push({
         timestamp: parseTime(badge.timestamp),
         zone: badge.zone,
@@ -169,7 +180,7 @@ function readerFaultCorrelationAlerts(state: AppState, now: number): DetectionAl
     }
   }
 
-  const followOns: Array<{ timestamp: number; zone: string; sourceId: string; label: string }> = []
+  const followOns: CorrelationMark[] = []
 
   for (const incident of state.incidents) {
     if (!isDoorOrForced(incident)) continue
@@ -203,9 +214,9 @@ function readerFaultCorrelationAlerts(state: AppState, now: number): DetectionAl
     }
   }
 
-  const bestByZone = new Map<
+  const grouped = new Map<
     string,
-    { fault: FaultMark; follow: (typeof followOns)[number]; delta: number; related: Set<string> }
+    { faults: CorrelationMark[]; follows: CorrelationMark[] }
   >()
 
   for (const fault of faults) {
@@ -213,35 +224,40 @@ function readerFaultCorrelationAlerts(state: AppState, now: number): DetectionAl
       if (follow.zone !== fault.zone) continue
       const delta = follow.timestamp - fault.timestamp
       if (delta < 0 || delta > CORRELATION_MS) continue
-      const current = bestByZone.get(fault.zone)
-      if (!current) {
-        bestByZone.set(fault.zone, {
-          fault,
-          follow,
-          delta,
-          related: new Set([fault.sourceId, follow.sourceId]),
-        })
-        continue
+      const current = grouped.get(fault.zone) ?? { faults: [], follows: [] }
+      if (!current.faults.some((item) => item.sourceId === fault.sourceId)) {
+        current.faults.push(fault)
       }
-      current.related.add(fault.sourceId)
-      current.related.add(follow.sourceId)
-      if (delta < current.delta) {
-        current.fault = fault
-        current.follow = follow
-        current.delta = delta
+      if (!current.follows.some((item) => item.sourceId === follow.sourceId)) {
+        current.follows.push(follow)
       }
+      grouped.set(fault.zone, current)
     }
   }
 
-  return [...bestByZone.values()].map(({ fault, follow, delta, related }) => ({
-    id: `ALT-corr-${fault.zone.replaceAll(' ', '-')}`,
-    ruleId: 'RP-DET-003',
-    ruleName: 'Door or forced-entry after badge-reader fault',
-    severity: 'critical' as const,
-    title: `Door event after reader fault at ${fault.zone}`,
-    detail: `${follow.label} occurred ${Math.max(1, Math.round(delta / 60_000))} minutes after ${fault.label}. ${related.size} related signals in this zone.`,
-    timestamp: new Date(follow.timestamp || now).toISOString(),
-    zone: fault.zone,
-    relatedEventIds: [...related],
-  }))
+  return [...grouped.entries()].map(([zone, group]) => {
+    const orderedFaults = group.faults.slice().sort((left, right) => left.timestamp - right.timestamp)
+    const orderedFollows = group.follows.slice().sort((left, right) => left.timestamp - right.timestamp)
+    const firstFault = orderedFaults[0]
+    const firstFollow = orderedFollows[0]
+    const delta = (firstFollow?.timestamp ?? now) - (firstFault?.timestamp ?? now)
+    const related = [...orderedFaults, ...orderedFollows]
+      .filter(
+        (item, index, list) => list.findIndex((other) => other.sourceId === item.sourceId) === index,
+      )
+      .sort((left, right) => left.timestamp - right.timestamp)
+    const minutes = Math.max(1, Math.round(delta / 60_000))
+    return {
+      id: `ALT-corr-${zone.replaceAll(' ', '-')}`,
+      ruleId: 'RP-DET-003',
+      ruleName: 'Door or forced-entry after badge-reader fault',
+      severity: 'critical' as const,
+      title: `Door event after reader fault at ${zone}`,
+      detail: `A badge-reader fault at ${zone} was followed ${minutes} minute${minutes === 1 ? '' : 's'} later by a door or forced-entry event. Related events: ${related.map((item) => item.label).join('; ')}.`,
+      timestamp: new Date(firstFollow?.timestamp || now).toISOString(),
+      zone,
+      relatedEventIds: related.map((item) => item.sourceId),
+      relatedEvents: related.map((item) => `${item.sourceId} · ${item.label}`),
+    }
+  })
 }
