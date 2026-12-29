@@ -1,7 +1,7 @@
-import type { BleSweep, Checkpoint, CheckpointTag, KnownBleDevice, ShiftStatus } from '../types'
+import type { Checkpoint, CheckpointTag, KnownSignal, ShiftStatus, SignalSweep } from '../types'
 import { CHECKPOINT_TAGS } from '../types'
 import { formatClock } from '../lib/format'
-import { BleSweepCard } from './BleSweepCard'
+import { SignalSweepCard } from './SignalSweepCard'
 
 interface PatrolPanelProps {
   checkpoints: Checkpoint[]
@@ -9,8 +9,8 @@ interface PatrolPanelProps {
   shiftStatus: ShiftStatus
   draftTags: Record<string, CheckpointTag>
   draftNotes: Record<string, string>
-  knownBleDevices: KnownBleDevice[]
-  bleSweeps: BleSweep[]
+  knownSignals: KnownSignal[]
+  signalSweeps: SignalSweep[]
   sweepBusyId: string | null
   onDraftTag: (id: string, tag: CheckpointTag) => void
   onDraftNote: (id: string, note: string) => void
@@ -19,7 +19,9 @@ interface PatrolPanelProps {
   onNextTour: () => void
   onSimulatedSweep: (checkpointId: string) => void
   onRealSweep: (checkpointId: string) => void
-  onFileBleIncident: (sweepId: string, hashedId: string) => void
+  onImportSweep: (checkpointId: string, file: File) => void
+  onFileSignalIncident: (sweepId: string, hashedId: string, category: string) => void
+  onToast: (message: string) => void
 }
 
 export function PatrolPanel({
@@ -28,8 +30,8 @@ export function PatrolPanel({
   shiftStatus,
   draftTags,
   draftNotes,
-  knownBleDevices,
-  bleSweeps,
+  knownSignals,
+  signalSweeps,
   sweepBusyId,
   onDraftTag,
   onDraftNote,
@@ -38,7 +40,9 @@ export function PatrolPanel({
   onNextTour,
   onSimulatedSweep,
   onRealSweep,
-  onFileBleIncident,
+  onImportSweep,
+  onFileSignalIncident,
+  onToast,
 }: PatrolPanelProps) {
   const checked = checkpoints.filter((checkpoint) => checkpoint.checkedInAt).length
   const pct = Math.round((checked / checkpoints.length) * 100)
@@ -183,15 +187,17 @@ export function PatrolPanel({
                 </button>
               ) : null}
 
-              <BleSweepCard
+              <SignalSweepCard
                 checkpoint={checkpoint}
-                baseline={knownBleDevices.filter((device) => device.checkpointId === checkpoint.id)}
-                sweeps={bleSweeps}
+                baseline={knownSignals.filter((device) => device.checkpointId === checkpoint.id)}
+                sweeps={signalSweeps}
                 shiftStatus={shiftStatus}
                 busy={sweepBusyId === checkpoint.id}
                 onSimulatedSweep={onSimulatedSweep}
                 onRealSweep={onRealSweep}
-                onFileIncident={onFileBleIncident}
+                onImport={onImportSweep}
+                onFileIncident={onFileSignalIncident}
+                onToast={onToast}
               />
             </li>
           )

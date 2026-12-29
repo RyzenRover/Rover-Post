@@ -28,6 +28,7 @@ export type EventType =
   | 'incident_report'
   | 'incident_status'
   | 'ble_sweep'
+  | 'signal_sweep'
 
 export type TabId = 'patrol' | 'incidents' | 'timeline' | 'detect' | 'siem'
 
@@ -39,31 +40,37 @@ export type BadgeResult = 'granted' | 'denied' | 'forced' | 'held_open'
 
 export type ReaderStatus = 'ok' | 'fault' | 'offline'
 
-export type SweepMode = 'simulated' | 'web_bluetooth'
+export type SweepMode = 'simulated' | 'web_bluetooth' | 'imported'
+
+export type SignalCategory = 'ble' | 'wifi' | 'cellular' | 'rf'
 
 export type BleProximity = 'near' | 'medium' | 'far'
 
-export interface KnownBleDevice {
+export interface KnownSignal {
   checkpointId: string
+  category: SignalCategory
   name: string
   hashedId: string
   note: string
 }
 
-export interface BleObservation {
+export interface SignalObservation {
+  category: SignalCategory
   name: string
   hashedId: string
   rssi: number
   proximity: BleProximity
+  band: string
   advertised: string
   manufacturer: string
+  mode: SweepMode
   suspicionScore: number
   reasons: string[]
   flagged: boolean
   known: boolean
 }
 
-export interface BleSweep {
+export interface SignalSweep {
   id: string
   checkpointId: string
   checkpointName: string
@@ -71,10 +78,14 @@ export interface BleSweep {
   timestamp: string
   mode: SweepMode
   modeNote: string
-  devices: BleObservation[]
+  devices: SignalObservation[]
   eventId: string
   incidentId: string | null
 }
+
+export type KnownBleDevice = KnownSignal
+export type BleObservation = SignalObservation
+export type BleSweep = SignalSweep
 
 export interface Officer {
   name: string
@@ -189,8 +200,8 @@ export interface AppState {
   tamperLocked: boolean
   role: DemoRole
   connector: SiemConnectorId
-  knownBleDevices: KnownBleDevice[]
-  bleSweeps: BleSweep[]
+  knownSignals: KnownSignal[]
+  signalSweeps: SignalSweep[]
 }
 
 export const CHECKPOINT_TAGS: CheckpointTag[] = [
@@ -221,6 +232,14 @@ export const EVENT_TYPES: EventType[] = [
   'incident_report',
   'incident_status',
   'ble_sweep',
+  'signal_sweep',
+]
+
+export const SIGNAL_CATEGORIES: Array<{ id: SignalCategory; label: string }> = [
+  { id: 'ble', label: 'Bluetooth Low Energy (BLE)' },
+  { id: 'wifi', label: 'Wi-Fi' },
+  { id: 'cellular', label: 'Cellular' },
+  { id: 'rf', label: 'Radio frequency (RF)' },
 ]
 
 export const SIEM_SEVERITIES: SiemSeverity[] = [

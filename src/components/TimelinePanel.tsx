@@ -47,12 +47,12 @@ export function TimelinePanel({
           detail: String(event.details.note ?? event.status),
           zone: event.zone,
         })
-      } else if (event.event_type === 'ble_sweep') {
+      } else if (event.event_type === 'ble_sweep' || event.event_type === 'signal_sweep') {
         rows.push({
           id: event.event_id,
           timestamp: event.timestamp,
           kind: 'ble',
-          title: `Bluetooth sweep · ${String(event.details.checkpoint_name ?? event.zone)}`,
+          title: `Signal sweep · ${String(event.details.checkpoint_name ?? event.zone)}`,
           detail: `${String(event.details.mode ?? 'simulated')} · ${String(event.details.flagged_count ?? 0)} flagged`,
           zone: event.zone,
         })
@@ -189,7 +189,7 @@ export function TimelinePanel({
             <option value="incident">Incidents</option>
             <option value="badge">Badge events</option>
             <option value="shift">Shift changes</option>
-            <option value="ble">Bluetooth sweeps</option>
+            <option value="ble">Signal sweeps</option>
           </select>
         </div>
       </div>

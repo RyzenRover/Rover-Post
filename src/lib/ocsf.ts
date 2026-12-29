@@ -140,7 +140,7 @@ function classForEvent(event: SiemEvent): {
     }
   }
 
-  if (event.event_type === 'ble_sweep') {
+  if (event.event_type === 'ble_sweep' || event.event_type === 'signal_sweep') {
     const flagged = Number(event.details.flagged_count ?? 0)
     const checkpoint = String(event.details.checkpoint_name ?? event.zone)
     if (flagged > 0) {
@@ -151,11 +151,11 @@ function classForEvent(event: SiemEvent): {
         category_name: 'Findings',
         activity_id: 1,
         activity_name: 'Create',
-        message: `Bluetooth Low Energy sweep at ${checkpoint} flagged ${flagged} device${flagged === 1 ? '' : 's'}`,
+        message: `Signal sweep at ${checkpoint} flagged ${flagged} transmitter${flagged === 1 ? '' : 's'}`,
         finding: {
           uid: String(event.details.sweep_id ?? event.event_id),
-          title: `Bluetooth sweep at ${checkpoint}`,
-          desc: String(event.details.mode_note ?? 'Bluetooth sweep'),
+          title: `Signal sweep at ${checkpoint}`,
+          desc: String(event.details.mode_note ?? 'Signal sweep'),
         },
       }
     }
@@ -166,7 +166,7 @@ function classForEvent(event: SiemEvent): {
       category_name: 'Discovery',
       activity_id: 1,
       activity_name: 'Log',
-      message: `Bluetooth Low Energy sweep at ${checkpoint} found no unexpected devices`,
+      message: `Signal sweep at ${checkpoint} found no unexpected transmitters`,
     }
   }
 

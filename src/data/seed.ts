@@ -1,6 +1,6 @@
-import type { AppState, BleSweep, Checkpoint, Incident, Officer, SiemEvent } from '../types'
+import type { AppState, Checkpoint, Incident, Officer, SiemEvent, SignalSweep } from '../types'
 import { createSampleBadgeEvents } from '../lib/badges'
-import { KNOWN_BLE_DEVICES, seedObservation } from '../lib/ble'
+import { KNOWN_SIGNALS, seedSignal } from '../lib/signal'
 import { incidentId, minutesAgoIso } from '../lib/format'
 import { buildSiemEvent, incidentReportEvent, tagSeverity } from '../lib/siem'
 
@@ -307,34 +307,26 @@ export function createSeedState(): AppState {
   const lobbySweepAt = minutesAgoIso(55)
   const serverSweepAt = minutesAgoIso(22)
   const lobbySweep = buildSeedSweep({
-    id: 'BLE-SWEEP-0001',
+    id: 'SIG-SWEEP-0001',
     checkpointId: 'cp-lobby',
     checkpointName: 'Main Lobby',
     zone: 'Main Lobby',
     timestamp: lobbySweepAt,
     eventId: eventIdAt(eventSeq),
-    devices: [
-      seedObservation('nlc-lobby-beacon', 'NLC Lobby Beacon', -64, 'Approved site device', 'Northline Campus baseline', 'edcaadc9001e', 'cp-lobby', []),
-      seedObservation('nlc-visitor-kiosk', 'NLC Visitor Kiosk', -71, 'Approved site device', 'Northline Campus baseline', '4b212dfb9acf', 'cp-lobby', []),
-      seedObservation('unknown-tracker-7f3a', null, -48, 'Find-my style beacon · pattern TRK-FIND', 'Pattern TRK-FIND', '0a79ae952e50', 'cp-lobby', []),
-    ],
+    devices: seedSweepDevices('cp-lobby', -48, []),
   })
-  events.push(bleSweepEvent(eventSeq++, officer, lobbySweep))
+  events.push(signalSweepEvent(eventSeq++, officer, lobbySweep))
 
   const serverSweep = buildSeedSweep({
-    id: 'BLE-SWEEP-0002',
+    id: 'SIG-SWEEP-0002',
     checkpointId: 'cp-server',
     checkpointName: 'Server Room Door',
     zone: 'Server Room Door',
     timestamp: serverSweepAt,
     eventId: eventIdAt(eventSeq),
-    devices: [
-      seedObservation('nlc-server-door-sensor', 'NLC Server Door Sensor', -66, 'Approved site device', 'Northline Campus baseline', 'db7f17e9a30a', 'cp-server', [lobbySweep]),
-      seedObservation('nlc-rack-monitor', 'NLC Rack Monitor', -70, 'Approved site device', 'Northline Campus baseline', '87879026b198', 'cp-server', [lobbySweep]),
-      seedObservation('unknown-tracker-7f3a', null, -46, 'Find-my style beacon · pattern TRK-FIND', 'Pattern TRK-FIND', '0a79ae952e50', 'cp-server', [lobbySweep]),
-    ],
+    devices: seedSweepDevices('cp-server', -46, [lobbySweep]),
   })
-  events.push(bleSweepEvent(eventSeq++, officer, serverSweep))
+  events.push(signalSweepEvent(eventSeq++, officer, serverSweep))
 
   return {
     version: 2,
@@ -360,9 +352,30 @@ export function createSeedState(): AppState {
     tamperLocked: false,
     role: 'soc',
     connector: 'splunk',
-    knownBleDevices: KNOWN_BLE_DEVICES,
-    bleSweeps: [serverSweep, lobbySweep],
+    knownSignals: KNOWN_SIGNALS,
+    signalSweeps: [serverSweep, lobbySweep],
   }
+}
+
+function seedSweepDevices(checkpointId: 'cp-lobby' | 'cp-server', rssi: number, history: SignalSweep[]) {
+  const baseline =
+    checkpointId === 'cp-lobby'
+      ? [
+          seedSignal('ble', 'NLC Lobby Beacon', -64, '2.4 GHz', 'Approved site signal', 'Northline Campus baseline', 'edcaadc9001e', checkpointId, history),
+          seedSignal('wifi', 'NLC-LOBBY', -70, '2.4 GHz', 'Approved site signal', 'Northline Campus baseline', 'cf789429e44d', checkpointId, history),
+        ]
+      : [
+          seedSignal('ble', 'NLC Server Door Sensor', -66, '2.4 GHz', 'Approved site signal', 'Northline Campus baseline', 'db7f17e9a30a', checkpointId, history),
+          seedSignal('wifi', 'NLC-SERVER', -69, '2.4 GHz', 'Approved site signal', 'Northline Campus baseline', '6330bb46fb32', checkpointId, history),
+          seedSignal('rf', 'NLC Rack RF Sensor', -72, '2.4 GHz', 'Approved site signal', 'Northline Campus baseline', '46f745957b5e', checkpointId, history),
+        ]
+  return [
+    ...baseline,
+    seedSignal('ble', null, rssi, '2.4 GHz', 'Find-my style beacon · pattern TRK-FIND', 'Pattern TRK-FIND', '0a79ae952e50', checkpointId, history),
+    seedSignal('wifi', 'CAM-HIDDEN-02', rssi - 2, '2.4 GHz', 'Hidden SSID · camera-like device name', 'Unknown access point', '1b66189f8ef9', checkpointId, history),
+    seedSignal('cellular', null, rssi - 4, 'GSM 900 / LTE 1800', 'SIM voice uplink consistent with a GSM or LTE bug', 'Unknown cellular module', '5b40de5b9399', checkpointId, history),
+    seedSignal('rf', null, rssi - 1, '433 MHz', 'Narrowband burst', 'Unknown RF transmitter', 'd67eda7d5932', checkpointId, history),
+  ]
 }
 
 function buildSeedSweep(input: {
@@ -372,8 +385,8 @@ function buildSeedSweep(input: {
   zone: string
   timestamp: string
   eventId: string
-  devices: BleSweep['devices']
-}): BleSweep {
+  devices: SignalSweep['devices']
+}): SignalSweep {
   return {
     id: input.id,
     checkpointId: input.checkpointId,
@@ -381,19 +394,19 @@ function buildSeedSweep(input: {
     zone: input.zone,
     timestamp: input.timestamp,
     mode: 'simulated',
-    modeNote: 'Simulated sweep with synthetic devices. No live Bluetooth scan was performed.',
+    modeNote: 'Simulated signal sweep with synthetic findings. No live radio scan was performed.',
     devices: input.devices,
     eventId: input.eventId,
     incidentId: null,
   }
 }
 
-function bleSweepEvent(seq: number, officer: Officer, sweep: BleSweep): SiemEvent {
+function signalSweepEvent(seq: number, officer: Officer, sweep: SignalSweep): SiemEvent {
   const flagged = sweep.devices.filter((device) => device.flagged)
   return buildSiemEvent({
     seq,
     timestamp: sweep.timestamp,
-    event_type: 'ble_sweep',
+    event_type: 'signal_sweep',
     severity: flagged.length ? 'high' : 'info',
     officer,
     zone: sweep.zone,
