@@ -1,6 +1,7 @@
-import type { Checkpoint, CheckpointTag, ShiftStatus } from '../types'
+import type { Checkpoint, CheckpointTag, KnownSignal, ShiftStatus, SignalSweep } from '../types'
 import { CHECKPOINT_TAGS } from '../types'
 import { formatClock } from '../lib/format'
+import { SignalSweepCard } from './SignalSweepCard'
 
 interface PatrolPanelProps {
   checkpoints: Checkpoint[]
@@ -8,11 +9,19 @@ interface PatrolPanelProps {
   shiftStatus: ShiftStatus
   draftTags: Record<string, CheckpointTag>
   draftNotes: Record<string, string>
+  knownSignals: KnownSignal[]
+  signalSweeps: SignalSweep[]
+  sweepBusyId: string | null
   onDraftTag: (id: string, tag: CheckpointTag) => void
   onDraftNote: (id: string, note: string) => void
   onCheckIn: (id: string) => void
   onUpdateChecked: (id: string, tag: CheckpointTag, note: string) => void
   onNextTour: () => void
+  onSimulatedSweep: (checkpointId: string) => void
+  onRealSweep: (checkpointId: string) => void
+  onImportSweep: (checkpointId: string, file: File) => void
+  onFileSignalIncident: (sweepId: string, hashedId: string, category: string) => void
+  onToast: (message: string) => void
 }
 
 export function PatrolPanel({
@@ -21,11 +30,19 @@ export function PatrolPanel({
   shiftStatus,
   draftTags,
   draftNotes,
+  knownSignals,
+  signalSweeps,
+  sweepBusyId,
   onDraftTag,
   onDraftNote,
   onCheckIn,
   onUpdateChecked,
   onNextTour,
+  onSimulatedSweep,
+  onRealSweep,
+  onImportSweep,
+  onFileSignalIncident,
+  onToast,
 }: PatrolPanelProps) {
   const checked = checkpoints.filter((checkpoint) => checkpoint.checkedInAt).length
   const pct = Math.round((checked / checkpoints.length) * 100)
@@ -169,6 +186,19 @@ export function PatrolPanel({
                   Check in
                 </button>
               ) : null}
+
+              <SignalSweepCard
+                checkpoint={checkpoint}
+                baseline={knownSignals.filter((device) => device.checkpointId === checkpoint.id)}
+                sweeps={signalSweeps}
+                shiftStatus={shiftStatus}
+                busy={sweepBusyId === checkpoint.id}
+                onSimulatedSweep={onSimulatedSweep}
+                onRealSweep={onRealSweep}
+                onImport={onImportSweep}
+                onFileIncident={onFileSignalIncident}
+                onToast={onToast}
+              />
             </li>
           )
         })}

@@ -1,4 +1,6 @@
-import type { AppState, Checkpoint, Incident, Officer, SiemEvent } from '../types'
+import type { AppState, Checkpoint, Incident, Officer, SiemEvent, SignalSweep } from '../types'
+import { createSampleBadgeEvents } from '../lib/badges'
+import { KNOWN_SIGNALS, seedSignal } from '../lib/signal'
 import { incidentId, minutesAgoIso } from '../lib/format'
 import { buildSiemEvent, incidentReportEvent, tagSeverity } from '../lib/siem'
 
@@ -30,8 +32,12 @@ export function blankCheckpoints(): Checkpoint[] {
 export function createSeedState(): AppState {
   const officer = SAMPLE_OFFICER
   const clockInAt = minutesAgoIso(96)
+  const priorLobbyAt = minutesAgoIso(91)
+  const priorServerAt = new Date(Date.parse(priorLobbyAt) + 18_000).toISOString()
   const lobbyAt = minutesAgoIso(82)
   const serverAt = minutesAgoIso(61)
+  const readerFaultAt = minutesAgoIso(40)
+  const forcedEntryAt = minutesAgoIso(38)
   const incidentTimes = [
     minutesAgoIso(74),
     minutesAgoIso(58),
@@ -60,6 +66,47 @@ export function createSeedState(): AppState {
     },
   })
   events.push(clockIn)
+
+  events.push(
+    buildSiemEvent({
+      seq: eventSeq++,
+      timestamp: priorLobbyAt,
+      event_type: 'checkpoint_checkin',
+      severity: tagSeverity('All Clear'),
+      officer,
+      zone: 'Main Lobby',
+      status: 'checked_in',
+      details: {
+        checkpoint_id: 'cp-lobby',
+        checkpoint_name: 'Main Lobby',
+        tag: 'All Clear',
+        note: 'Prior tour scan used only for detection history.',
+        tour_number: 0,
+        officer_name: officer.name,
+        post_id: officer.postId,
+      },
+    }),
+  )
+  events.push(
+    buildSiemEvent({
+      seq: eventSeq++,
+      timestamp: priorServerAt,
+      event_type: 'checkpoint_checkin',
+      severity: tagSeverity('All Clear'),
+      officer,
+      zone: 'Server Room Door',
+      status: 'checked_in',
+      details: {
+        checkpoint_id: 'cp-server',
+        checkpoint_name: 'Server Room Door',
+        tag: 'All Clear',
+        note: 'Prior tour scan recorded 18 seconds after Main Lobby.',
+        tour_number: 0,
+        officer_name: officer.name,
+        post_id: officer.postId,
+      },
+    }),
+  )
 
   const checkpoints = blankCheckpoints()
   checkpoints[0] = {
@@ -129,7 +176,7 @@ export function createSeedState(): AppState {
         'Badge reader at Server Room Door timed out on two consecutive swipes. Door remained secured; facilities ticket opened.',
       status: 'Open',
       officerId: officer.badgeId,
-      eventId: eventIdAt(eventSeq),
+      eventId: '',
     },
     {
       id: incidentId(143),
@@ -141,7 +188,7 @@ export function createSeedState(): AppState {
         'Wet floor along the Loading Dock apron after overnight wash. Cone placed and the lane marked until dry.',
       status: 'Open',
       officerId: officer.badgeId,
-      eventId: eventIdAt(eventSeq),
+      eventId: '',
     },
     {
       id: incidentId(144),
@@ -153,7 +200,7 @@ export function createSeedState(): AppState {
         'Level 2 lamp over stall 18 is out. Area still usable; lighting ticket logged for day crew.',
       status: 'Closed',
       officerId: officer.badgeId,
-      eventId: eventIdAt(eventSeq),
+      eventId: '',
     },
     {
       id: incidentId(145),
@@ -165,7 +212,7 @@ export function createSeedState(): AppState {
         'Perimeter Gate contact alarm pulsed for 11 seconds, then restored. No forced entry found on visual check.',
       status: 'Open',
       officerId: officer.badgeId,
-      eventId: eventIdAt(eventSeq),
+      eventId: '',
     },
     {
       id: incidentId(146),
@@ -177,11 +224,36 @@ export function createSeedState(): AppState {
         'Unbadged person observed on Parking Deck Level 1. Escorted to Visitor Vestibule; identity check in progress.',
       status: 'Acknowledged',
       officerId: officer.badgeId,
-      eventId: eventIdAt(eventSeq),
+      eventId: '',
+    },
+    {
+      id: incidentId(147),
+      createdAt: readerFaultAt,
+      category: 'Access Control',
+      severity: 'High',
+      zone: 'Server Room Door',
+      narrative:
+        'Badge reader fault at Server Room Door: valid staff badge denied twice and the reader stayed offline.',
+      status: 'Open',
+      officerId: officer.badgeId,
+      eventId: '',
+    },
+    {
+      id: incidentId(148),
+      createdAt: forcedEntryAt,
+      category: 'Forced Entry',
+      severity: 'Critical',
+      zone: 'Server Room Door',
+      narrative:
+        'Forced Entry at Server Room Door two minutes after the reader fault. Door found ajar; room visually cleared.',
+      status: 'Open',
+      officerId: officer.badgeId,
+      eventId: '',
     },
   ]
 
-  for (const incident of incidents) {
+  for (const incident of incidents.slice(0, 5)) {
+    incident.eventId = eventIdAt(eventSeq)
     events.push(incidentReportEvent(eventSeq++, officer, { ...incident, status: 'Open' }))
   }
 
@@ -227,8 +299,37 @@ export function createSeedState(): AppState {
     }),
   )
 
+  for (const incident of incidents.slice(5)) {
+    incident.eventId = eventIdAt(eventSeq)
+    events.push(incidentReportEvent(eventSeq++, officer, { ...incident, status: 'Open' }))
+  }
+
+  const lobbySweepAt = minutesAgoIso(55)
+  const serverSweepAt = minutesAgoIso(22)
+  const lobbySweep = buildSeedSweep({
+    id: 'SIG-SWEEP-0001',
+    checkpointId: 'cp-lobby',
+    checkpointName: 'Main Lobby',
+    zone: 'Main Lobby',
+    timestamp: lobbySweepAt,
+    eventId: eventIdAt(eventSeq),
+    devices: seedSweepDevices('cp-lobby', -48, []),
+  })
+  events.push(signalSweepEvent(eventSeq++, officer, lobbySweep))
+
+  const serverSweep = buildSeedSweep({
+    id: 'SIG-SWEEP-0002',
+    checkpointId: 'cp-server',
+    checkpointName: 'Server Room Door',
+    zone: 'Server Room Door',
+    timestamp: serverSweepAt,
+    eventId: eventIdAt(eventSeq),
+    devices: seedSweepDevices('cp-server', -46, [lobbySweep]),
+  })
+  events.push(signalSweepEvent(eventSeq++, officer, serverSweep))
+
   return {
-    version: 1,
+    version: 2,
     officer,
     shiftStatus: 'active',
     shiftLog: [
@@ -243,10 +344,86 @@ export function createSeedState(): AppState {
     checkpoints,
     incidents,
     events,
-    nextIncidentSeq: 147,
+    nextIncidentSeq: 149,
     nextEventSeq: eventSeq,
     tourNumber: 1,
+    badgeEvents: createSampleBadgeEvents(),
+    hashChain: [],
+    tamperLocked: false,
+    role: 'soc',
+    connector: 'splunk',
+    knownSignals: KNOWN_SIGNALS,
+    signalSweeps: [serverSweep, lobbySweep],
   }
+}
+
+function seedSweepDevices(checkpointId: 'cp-lobby' | 'cp-server', rssi: number, history: SignalSweep[]) {
+  const baseline =
+    checkpointId === 'cp-lobby'
+      ? [
+          seedSignal('ble', 'NLC Lobby Beacon', -64, '2.4 GHz', 'Approved site signal', 'Northline Campus baseline', 'edcaadc9001e', checkpointId, history),
+          seedSignal('wifi', 'NLC-LOBBY', -70, '2.4 GHz', 'Approved site signal', 'Northline Campus baseline', 'cf789429e44d', checkpointId, history),
+        ]
+      : [
+          seedSignal('ble', 'NLC Server Door Sensor', -66, '2.4 GHz', 'Approved site signal', 'Northline Campus baseline', 'db7f17e9a30a', checkpointId, history),
+          seedSignal('wifi', 'NLC-SERVER', -69, '2.4 GHz', 'Approved site signal', 'Northline Campus baseline', '6330bb46fb32', checkpointId, history),
+          seedSignal('rf', 'NLC Rack RF Sensor', -72, '2.4 GHz', 'Approved site signal', 'Northline Campus baseline', '46f745957b5e', checkpointId, history),
+        ]
+  return [
+    ...baseline,
+    seedSignal('ble', null, rssi, '2.4 GHz', 'Find-my style beacon · pattern TRK-FIND', 'Pattern TRK-FIND', '0a79ae952e50', checkpointId, history),
+    seedSignal('wifi', 'CAM-HIDDEN-02', rssi - 2, '2.4 GHz', 'Hidden SSID · camera-like device name', 'Unknown access point', '1b66189f8ef9', checkpointId, history),
+    seedSignal('cellular', null, rssi - 4, 'GSM 900 / LTE 1800', 'SIM voice uplink consistent with a GSM or LTE bug', 'Unknown cellular module', '5b40de5b9399', checkpointId, history),
+    seedSignal('rf', null, rssi - 1, '433 MHz', 'Narrowband burst', 'Unknown RF transmitter', 'd67eda7d5932', checkpointId, history),
+  ]
+}
+
+function buildSeedSweep(input: {
+  id: string
+  checkpointId: string
+  checkpointName: string
+  zone: string
+  timestamp: string
+  eventId: string
+  devices: SignalSweep['devices']
+}): SignalSweep {
+  return {
+    id: input.id,
+    checkpointId: input.checkpointId,
+    checkpointName: input.checkpointName,
+    zone: input.zone,
+    timestamp: input.timestamp,
+    mode: 'simulated',
+    modeNote: 'Simulated signal sweep with synthetic findings. No live radio scan was performed.',
+    devices: input.devices,
+    eventId: input.eventId,
+    incidentId: null,
+  }
+}
+
+function signalSweepEvent(seq: number, officer: Officer, sweep: SignalSweep): SiemEvent {
+  const flagged = sweep.devices.filter((device) => device.flagged)
+  return buildSiemEvent({
+    seq,
+    timestamp: sweep.timestamp,
+    event_type: 'signal_sweep',
+    severity: flagged.length ? 'high' : 'info',
+    officer,
+    zone: sweep.zone,
+    status: flagged.length ? 'flagged' : 'clear',
+    details: {
+      sweep_id: sweep.id,
+      checkpoint_id: sweep.checkpointId,
+      checkpoint_name: sweep.checkpointName,
+      mode: sweep.mode,
+      mode_note: sweep.modeNote,
+      device_count: sweep.devices.length,
+      flagged_count: flagged.length,
+      devices: sweep.devices,
+      officer_name: officer.name,
+      post_id: officer.postId,
+    },
+  })
 }
 
 function eventIdAt(seq: number): string {
